@@ -286,7 +286,7 @@ class Environment:
     # --- helpers -------------------------------------------------------
     def _connect(self, name: str) -> sqlite3.Connection:
         path = self._paths.get(name) or (self.db_dir / f"{name}.db")
-        uri = f"file:{path.resolve().as_posix()}?mode=ro"
+        uri = f"{path.resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True)
         conn.set_authorizer(_authorizer)
         return conn
