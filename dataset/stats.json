@@ -1,0 +1,117 @@
+{
+  "model": "qwen2.5-coder:1.5b",
+  "rollouts": 216,
+  "samples_per_task": 12,
+  "tasks": 18,
+  "temperature": 0.8,
+  "passed": 58,
+  "pass_rate": 0.2685,
+  "reasons": {
+    "ok": 58,
+    "sql_error": 80,
+    "wrong_result": 67,
+    "shape_mismatch": 10,
+    "wrong_on_heldout": 1
+  },
+  "per_task": {
+    "t01_count_customers": {
+      "passed": 12,
+      "total": 12,
+      "pass_rate": 1.0
+    },
+    "t02_books_catalog": {
+      "passed": 1,
+      "total": 12,
+      "pass_rate": 0.0833
+    },
+    "t03_cancelled_orders": {
+      "passed": 11,
+      "total": 12,
+      "pass_rate": 0.9167
+    },
+    "t04_revenue_per_category": {
+      "passed": 2,
+      "total": 12,
+      "pass_rate": 0.1667
+    },
+    "t05_top_customers": {
+      "passed": 3,
+      "total": 12,
+      "pass_rate": 0.25
+    },
+    "t06_customers_without_orders": {
+      "passed": 7,
+      "total": 12,
+      "pass_rate": 0.5833
+    },
+    "t07_avg_paid_order_value": {
+      "passed": 1,
+      "total": 12,
+      "pass_rate": 0.0833
+    },
+    "t08_never_sold_products": {
+      "passed": 11,
+      "total": 12,
+      "pass_rate": 0.9167
+    },
+    "t09_city_summary": {
+      "passed": 1,
+      "total": 12,
+      "pass_rate": 0.0833
+    },
+    "t10_best_single_order": {
+      "passed": 0,
+      "total": 12,
+      "pass_rate": 0.0
+    },
+    "t11_best_month": {
+      "passed": 2,
+      "total": 12,
+      "pass_rate": 0.1667
+    },
+    "t12_above_average_spenders": {
+      "passed": 1,
+      "total": 12,
+      "pass_rate": 0.0833
+    },
+    "t13_low_stock_value": {
+      "passed": 0,
+      "total": 12,
+      "pass_rate": 0.0
+    },
+    "t14_electronics_share": {
+      "passed": 0,
+      "total": 12,
+      "pass_rate": 0.0
+    },
+    "t15_second_price_per_category": {
+      "passed": 1,
+      "total": 12,
+      "pass_rate": 0.0833
+    },
+    "t16_big_baskets": {
+      "passed": 5,
+      "total": 12,
+      "pass_rate": 0.4167
+    },
+    "t17_discount_gap": {
+      "passed": 0,
+      "total": 12,
+      "pass_rate": 0.0
+    },
+    "t18_daily_paid_revenue": {
+      "passed": 0,
+      "total": 12,
+      "pass_rate": 0.0
+    }
+  },
+  "tasks_mixed": 12,
+  "tasks_always_pass": 1,
+  "tasks_always_fail": 5,
+  "dataset": {
+    "sft_raw": 58,
+    "sft_unique": 35,
+    "dpo_pairs": 163,
+    "rejected": 158
+  }
+}
