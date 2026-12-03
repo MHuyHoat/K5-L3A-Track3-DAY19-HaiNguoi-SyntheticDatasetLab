@@ -143,6 +143,7 @@ def generate(seed: int) -> sqlite3.Connection:
             items.append((item_id, order_id, product_id, qty, unit))
     conn.executemany("INSERT INTO order_items VALUES (?,?,?,?,?)", items)
 
+    _pin_daily_revenue_tie(conn)
     _pin_mean_tie(conn)
     conn.commit()
     return conn
@@ -187,6 +188,25 @@ def _pin_mean_tie(conn: sqlite3.Connection) -> None:
         "SELECT DISTINCT customer_id FROM orders WHERE id IN ("
         + ",".join("?" * len(pinned)) + ")", tuple(pinned)).fetchall()
     } if pinned else set()
+    tied_days = conn.execute(
+        "SELECT o.created_at AS day, "
+        "SUM(oi.qty * oi.unit_price_cents) AS revenue "
+        "FROM orders o JOIN order_items oi ON oi.order_id = o.id "
+        "WHERE o.status = 'paid' "
+        "AND o.created_at >= '2024-01-01' AND o.created_at < '2025-01-01' "
+        "GROUP BY o.created_at ORDER BY revenue DESC LIMIT 2"
+    ).fetchall()
+    if len(tied_days) == 2 and tied_days[0][1] == tied_days[1][1]:
+        tie_dates = {tied_days[0][0], tied_days[1][0]}
+    else:
+        tie_dates = set()
+    if tie_dates:
+        placeholders = ",".join("?" * len(tie_dates))
+        blocked.update(r[0] for r in conn.execute(
+            "SELECT DISTINCT customer_id FROM orders "
+            "WHERE created_at IN (" + placeholders + ")",
+            tuple(tie_dates),
+        ).fetchall())
 
     # Pick the customer closest to the middle of the pack, so the new value
     # (which equals the mean) stays plausible relative to their old one.
@@ -216,10 +236,12 @@ def _pin_mean_tie(conn: sqlite3.Connection) -> None:
         sql = ("SELECT oi.id, oi.unit_price_cents FROM order_items oi "
                "JOIN orders o ON o.id = oi.order_id "
                "WHERE o.status = 'paid' AND oi.qty = 1")
-        params: tuple = ()
+        params: tuple = tuple(tie_dates)
+        if tie_dates:
+            sql += " AND o.created_at NOT IN (" + ",".join("?" * len(tie_dates)) + ")"
         if pinned:
             sql += " AND oi.order_id NOT IN (" + ",".join("?" * len(pinned)) + ")"
-            params = tuple(pinned)
+            params = tuple(tie_dates) + tuple(pinned)
         tweak = conn.execute(sql + " ORDER BY oi.unit_price_cents DESC LIMIT 1",
                              params).fetchone()
         if tweak is None:
@@ -253,11 +275,62 @@ def _pin_mean_tie(conn: sqlite3.Connection) -> None:
         "SELECT COALESCE(MAX(id), 0) + 1 FROM orders").fetchone()[0]
     next_item = conn.execute(
         "SELECT COALESCE(MAX(id), 0) + 1 FROM order_items").fetchone()[0]
+    untied_date = conn.execute(
+        "SELECT created_at FROM orders "
+        "WHERE status = 'paid' "
+        + ("AND created_at NOT IN (" + ",".join("?" * len(tie_dates)) + ") "
+           if tie_dates else "")
+        + "ORDER BY created_at LIMIT 1",
+        tuple(tie_dates),
+    ).fetchone() if tie_dates else ("2024-05-05",)
+    mean_date = untied_date[0] if untied_date else "2024-05-05"
     conn.execute("INSERT INTO orders VALUES (?,?,?,?)",
-                 (order_id, target, "2024-05-05", "paid"))
+                 (order_id, target, mean_date, "paid"))
     for offset, (product_id, price) in enumerate(plan):
         conn.execute("INSERT INTO order_items VALUES (?,?,?,?,?)",
                      (next_item + offset, order_id, product_id, 1, price))
+
+
+def _pin_daily_revenue_tie(conn: sqlite3.Connection) -> None:
+    """Make the two busiest paid days equal, for t18's tie-breaker test."""
+    daily = conn.execute(
+        "SELECT o.created_at AS day, "
+        "SUM(oi.qty * oi.unit_price_cents) AS revenue "
+        "FROM orders o JOIN order_items oi ON oi.order_id = o.id "
+        "WHERE o.status = 'paid' "
+        "AND o.created_at >= '2024-01-01' AND o.created_at < '2025-01-01' "
+        "GROUP BY o.created_at ORDER BY revenue DESC"
+    ).fetchall()
+    if len(daily) < 2:
+        return
+
+    high_day, high_revenue = daily[0]
+    low_day, low_revenue = next(
+        ((day, revenue) for day, revenue in daily[1:]
+         if day != high_day and revenue < high_revenue),
+        (None, None),
+    )
+    if low_day is None:
+        return
+
+    tweak = conn.execute(
+        "SELECT oi.id, oi.unit_price_cents "
+        "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
+        "WHERE o.status = 'paid' AND o.created_at = ? AND oi.qty = 1 "
+        "ORDER BY oi.unit_price_cents DESC LIMIT 1",
+        (low_day,),
+    ).fetchone()
+    if tweak is None:
+        return
+
+    item_id, unit_price = tweak
+    delta = high_revenue - low_revenue
+    if unit_price + delta <= 0:
+        return
+    conn.execute(
+        "UPDATE order_items SET unit_price_cents = ? WHERE id = ?",
+        (unit_price + delta, item_id),
+    )
 
 
 def write_database(path: Path, seed: int) -> None:

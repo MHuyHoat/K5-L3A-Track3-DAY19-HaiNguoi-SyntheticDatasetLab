@@ -142,6 +142,49 @@ def test_a_different_cent_is_rejected(env: Environment) -> None:
     assert not _same_row((556.0,), (552.0,))
 
 
+@pytest.mark.parametrize("name", ["visible", "heldout_a", "heldout_b"])
+def test_daily_revenue_tie_discriminates(env: Environment, name: str) -> None:
+    env.reset("t18_daily_paid_revenue")
+    conn = env._connect(name)
+    try:
+        rows = env._run(
+            conn,
+            "SELECT o.created_at AS day, "
+            "ROUND(SUM(oi.qty * oi.unit_price_cents) / 100.0, 2) AS revenue "
+            "FROM orders o JOIN order_items oi ON oi.order_id = o.id "
+            "WHERE o.status = 'paid' AND o.created_at >= '2024-01-01' "
+            "AND o.created_at < '2025-01-01' "
+            "GROUP BY o.created_at "
+            "ORDER BY SUM(oi.qty * oi.unit_price_cents) DESC, "
+            "o.created_at DESC LIMIT 5",
+        )
+    finally:
+        conn.close()
+
+    revenues = [row[1] for row in rows]
+    assert len(revenues) != len(set(revenues)), (
+        f"t18 fixture has no revenue tie on {name}: {rows}"
+    )
+
+
+def test_wrong_daily_tie_breaker_is_rejected(env: Environment) -> None:
+    env.reset("t18_daily_paid_revenue")
+    verdict = env.verify(
+        "```sql\n"
+        "SELECT o.created_at AS day, "
+        "ROUND(SUM(oi.qty * oi.unit_price_cents) / 100.0, 2) AS revenue "
+        "FROM orders o JOIN order_items oi ON oi.order_id = o.id "
+        "WHERE o.status = 'paid' AND o.created_at >= '2024-01-01' "
+        "AND o.created_at < '2025-01-01' "
+        "GROUP BY o.created_at "
+        "ORDER BY SUM(oi.qty * oi.unit_price_cents) DESC, "
+        "o.created_at ASC LIMIT 5\n"
+        "```"
+    )
+    assert not verdict.passed
+    assert verdict.reason in {"wrong_result", "wrong_on_heldout"}
+
+
 def test_timeout_is_enforced(env: Environment) -> None:
     env.reset("t01_count_customers")
     verdict = env.verify(
